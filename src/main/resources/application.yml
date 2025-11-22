@@ -1,0 +1,55 @@
+server:
+  port: 8080
+  address: 127.0.0.1
+
+spring:
+  mvc:
+    static-path-pattern: /static/**
+
+  web:
+    resources:
+      add-mappings: false
+
+  data:
+    redis:
+      host: 122.51.89.31
+      port: 6379
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 2
+          max-wait: -1ms
+      database: 0
+
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://122.51.89.31:3307/AveryBlog
+    username: Avery
+    password: 369874
+
+# MyBatis-Plus Configuration
+mybatis-plus:
+  type-aliases-package: net.avery.averyblog.entity
+  global-config:
+    db-config:
+      id-type: AUTO
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+jwt:
+  secret-key: MyLovelyCatYuanBao
+  access-token-expire: 900
+  refresh-token-expire: 604800
+  issuer: https://AveryBlog.com
+
+captcha:
+  width: 120            # 验证码图片宽度
+  height: 40            # 验证码图片高度
+  length: 4             # 验证码位数
+  expire: 300           # 验证码过期时间（秒，默认 5 分钟）
+  font-size: 20         # 验证码字体大小
