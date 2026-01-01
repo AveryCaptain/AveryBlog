@@ -1,7 +1,5 @@
 package net.avery.averyblog.dto;
-
 import lombok.Data;
-
 @Data
 public class LoginDTO {
     private String username;
@@ -9,3 +7,4 @@ public class LoginDTO {
     private String captchaKey;
     private String captchaCode;
 }
+

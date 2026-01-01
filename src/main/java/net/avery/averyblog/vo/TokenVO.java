@@ -1,8 +1,6 @@
 package net.avery.averyblog.vo;
-
 import lombok.AllArgsConstructor;
 import lombok.Data;
-
 @Data
 @AllArgsConstructor
 public class TokenVO {
@@ -11,3 +9,4 @@ public class TokenVO {
     private Long expiresIn;
     private Long refreshExpiresIn;
 }
+

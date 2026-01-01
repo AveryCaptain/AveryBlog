@@ -1,7 +1,5 @@
 package net.avery.averyblog.vo;
-
 import lombok.Data;
-
 @Data
 public class LoginVO {
     private String accessToken;
@@ -14,3 +12,4 @@ public class LoginVO {
     private String avatar;
     private String nickname;
 }
+

@@ -1,7 +1,5 @@
 package net.avery.averyblog.dto;
-
 import lombok.Data;
-
 @Data
 public class ResetPasswordByQuestionDTO {
     private String username;
@@ -9,3 +7,4 @@ public class ResetPasswordByQuestionDTO {
     private String Answer;
     private String newPassword;
 }
+

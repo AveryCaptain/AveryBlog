@@ -1,7 +1,5 @@
 package net.avery.averyblog.dto;
-
 import lombok.Data;
-
 @Data
 public class RegisterDTO {
     private String username;
@@ -11,3 +9,4 @@ public class RegisterDTO {
     private String question;
     private String answer;
 }
+

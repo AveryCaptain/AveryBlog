@@ -10,23 +10,30 @@ spring:
     resources:
       add-mappings: false
 
-  data:
-    redis:
-      host: 122.51.89.31
-      port: 6379
-      lettuce:
-        pool:
-          max-active: 8
-          max-idle: 8
-          min-idle: 2
-          max-wait: -1ms
-      database: 0
+  redis:
+    host: 122.51.89.31
+    port: 6379
+    lettuce:
+      pool:
+        max-active: 8
+        max-idle: 8
+        min-idle: 2
+        max-wait: -1ms
+    database: 0
 
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://122.51.89.31:3307/AveryBlog
-    username: Avery
-    password: 369874
+    username: root
+    password: YuanBao
+    hikari:
+      minimum-idle: 5
+      maximum-pool-size: 20
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      validation-timeout: 5000
+      leak-detection-threshold: 30000
 
 # MyBatis-Plus Configuration
 mybatis-plus:
@@ -42,7 +49,7 @@ mybatis-plus:
     log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
 jwt:
-  secret-key: MyLovelyCatYuanBao
+  secret-key: ThisIsASecureJWTSecretKeyForAveryBlog2024
   access-token-expire: 900
   refresh-token-expire: 604800
   issuer: https://AveryBlog.com
@@ -53,3 +60,9 @@ captcha:
   length: 4             # 验证码位数
   expire: 300           # 验证码过期时间（秒，默认 5 分钟）
   font-size: 20         # 验证码字体大小
+
+minio:
+  url: http://122.51.89.31:9000
+  accessKey: Avery
+  secretKey: Avery1215
+  bucketName: avery-blog

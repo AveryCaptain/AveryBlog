@@ -1,16 +1,15 @@
 package net.avery.averyblog.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import net.avery.averyblog.common.Result;
 import net.avery.averyblog.dto.*;
 import net.avery.averyblog.service.AuthService;
 import net.avery.averyblog.util.IpUtils;
-import net.avery.averyblog.vo.CaptchaVO;
-import net.avery.averyblog.vo.LoginVO;
-import net.avery.averyblog.vo.RegisterVO;
-import net.avery.averyblog.vo.TokenVO;
+import net.avery.averyblog.vo.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -18,6 +17,7 @@ public class AuthController {
 
     @Autowired
     private AuthService authService;
+
 
     @GetMapping("/captcha")
     public Result<CaptchaVO> getCaptcha() {
@@ -32,7 +32,6 @@ public class AuthController {
     @PostMapping("/register")
     public Result<RegisterVO> register(@RequestBody RegisterDTO dto) {
         return Result.success(authService.register(dto));
-
     }
 
     @PostMapping("/login")
@@ -46,12 +45,11 @@ public class AuthController {
     }
 
     @PostMapping("/refresh")
-    public Result<TokenVO> refresh(@RequestParam(required = false) String refreshToken) {
-
-        if (refreshToken == null || refreshToken.isBlank()) {
+    public Result<TokenVO> refresh(@RequestBody RefreshTokenDTO dto) {
+        if (dto.getRefreshToken() == null || dto.getRefreshToken().isBlank()) {
             return Result.fail(400, "缺少 refreshToken 参数");
         }
-        return Result.success(authService.refresh(refreshToken));
+        return Result.success(authService.refresh(dto.getRefreshToken()));
     }
 
     @PostMapping("/logout")
@@ -61,16 +59,12 @@ public class AuthController {
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             return Result.fail(401, "请先登录");
         }
-
         String accessToken = authHeader.substring(7).trim();
         if (accessToken.isEmpty()) {
             return Result.fail(401, "请先登录");
         }
-
         String refreshToken = (logoutDTO != null) ? logoutDTO.getRefreshToken() : null;
-
         authService.logout(accessToken, refreshToken);
-
         return Result.success("退出成功");
     }
 
@@ -78,7 +72,6 @@ public class AuthController {
     public Result<Void> resetPasswordByQuestion(@RequestBody ResetPasswordByQuestionDTO dto) {
         authService.resetPasswordByQuestion(dto);
         return Result.success("密码重置成功");
-
     }
 
     @PostMapping("/reset-password/key")
@@ -86,4 +79,12 @@ public class AuthController {
         authService.resetPasswordByKey(dto);
         return Result.success("密码重置成功");
     }
+
+    @GetMapping("/security-question")
+    public Result<SecurityQuestionVO> getSecurityQuestion(@Valid GetSecurityQuestionDTO dto) {
+        SecurityQuestionVO vo = authService.getSecurityQuestion(dto.getUsername());
+        return Result.success(vo);
+    }
+
 }
+

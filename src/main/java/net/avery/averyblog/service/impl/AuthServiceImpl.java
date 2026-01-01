@@ -1,5 +1,4 @@
 package net.avery.averyblog.service.impl;
-
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import net.avery.averyblog.dto.LoginDTO;
 import net.avery.averyblog.dto.RegisterDTO;
@@ -16,13 +15,11 @@ import net.avery.averyblog.mapper.UserMapper;
 import net.avery.averyblog.mapper.UserSettingMapper;
 import net.avery.averyblog.security.CustomUserDetails;
 import net.avery.averyblog.service.AuthService;
+import net.avery.averyblog.service.MinioStorageService;
 import net.avery.averyblog.service.RedisService;
 import net.avery.averyblog.util.CaptchaUtil;
 import net.avery.averyblog.util.JwtUtil;
-import net.avery.averyblog.vo.CaptchaVO;
-import net.avery.averyblog.vo.LoginVO;
-import net.avery.averyblog.vo.RegisterVO;
-import net.avery.averyblog.vo.TokenVO;
+import net.avery.averyblog.vo.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -30,19 +27,19 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
-
+import org.springframework.util.StringUtils;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
-
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 @Service
 public class AuthServiceImpl implements AuthService {
-
+    private static final Logger logger = LoggerFactory.getLogger(AuthServiceImpl.class);
     private static final String ACCESS_TOKEN_BLACKLIST = "auth:token:blacklist:";
     private static final String REFRESH_TOKEN_BLACKLIST = "auth:refresh:blacklist:";
-
     @Autowired
     CaptchaMapper captchaMapper;
     @Autowired
@@ -61,39 +58,27 @@ public class AuthServiceImpl implements AuthService {
     private JwtUtil jwtUtil;
     @Autowired
     private LoginLogMapper loginLogMapper;
+    @Autowired
+    private MinioStorageService minioStorageService;
 
-    //获取验证码
     @Override
     public CaptchaVO getCaptcha() {
-        CaptchaVO captchaVO = null;
-        captchaVO = captchaUtil.getCaptcha();
+        CaptchaVO captchaVO = captchaUtil.getCaptcha();
         Assert.notNull(captchaVO, "验证码生成失败：CaptchaVO为null");
-        String captchaKey = captchaVO.getCaptchaKey();
-        Assert.hasText(captchaKey, "验证码Key为空");
-        String redisKey = "captchaKey_" + captchaKey;
-        String captchaHashed = redisService.get(redisKey);
-        Assert.hasText(captchaHashed, "验证码无效：Redis中未查询到对应Code（可能已过期）");
-        Captcha captcha = new Captcha();
-        captcha.setCaptchaKey(captchaKey);
-        captcha.setCaptchaCode(captchaHashed); // 保留加密形式
-        captcha.setExpireTime(LocalDateTime.now().plusMinutes(5));
-        captcha.setUsed(0); // 0-未使用，1-已使用
         return captchaVO;
     }
 
-    //登录
     @Override
+    @Transactional
     public LoginVO login(LoginDTO dto, String ip, String userAgent) {
         LoginLog loginLog = new LoginLog();
-        // 验证码验证（从 Redis 取加密值，使用 CaptchaUtil.matches）
         boolean pass = captchaUtil.matchCaptcha(dto.getCaptchaKey(), dto.getCaptchaCode());
         if (!pass) {
             throw new BusinessException("验证码错误");
         }
-        // 用户与密码校验
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
         if (user == null || user.getStatus() == 0) {
-            throw new BusinessException("账号不存在或已禁用");
+            throw new BusinessException("账号不存在或已被禁用");
         }
         loginLog.setUser_id(user.getId());
         loginLog.setUsername(user.getUsername());
@@ -106,17 +91,14 @@ public class AuthServiceImpl implements AuthService {
             loginLogMapper.insert(loginLog);
             throw new BusinessException("用户名或密码错误");
         }
-        // 生成双 token（包含 username claim）
         CustomUserDetails cud = new CustomUserDetails(user);
         String access = jwtUtil.generateAccessToken(cud);
         String refresh = jwtUtil.generateRefreshToken(cud);
-        // 保存 refresh token（以 userId 为 key）
         redisService.setRefreshToken(String.valueOf(user.getId()), refresh, jwtUtil.getRefreshTokenExpire());
         user.setLastLoginTime(LocalDateTime.now());
         user.setLastLoginIp(ip);
         user.setLoginCount(user.getLoginCount() + 1);
         userMapper.updateById(user);
-        // 返回登录信息
         LoginVO loginVO = new LoginVO();
         loginVO.setAccessToken(access);
         loginVO.setRefreshToken(refresh);
@@ -126,7 +108,16 @@ public class AuthServiceImpl implements AuthService {
         loginVO.setUserId(user.getId());
         loginVO.setUsername(user.getUsername());
         loginVO.setNickname(user.getNickname());
-        loginVO.setAvatar(user.getAvatar());
+        if (user.getAvatar() != null) {
+            try {
+                String presignedUrl = minioStorageService.getPresignedUrl(user.getAvatar());
+                loginVO.setAvatar(presignedUrl);
+            } catch (Exception e) {
+                loginVO.setAvatar(user.getAvatar());
+            }
+        } else {
+            loginVO.setAvatar(null);
+        }
         loginLog.setLogin_success(1);
         loginLog.setUser_agent(userAgent);
         loginLog.setError_msg("");
@@ -134,10 +125,8 @@ public class AuthServiceImpl implements AuthService {
         return loginVO;
     }
 
-    //刷新token
     @Override
     public TokenVO refresh(String refreshToken) {
-        // 校验有效性
         if (jwtUtil.isExpired(refreshToken)) {
             throw new BusinessException("refresh token 已过期");
         }
@@ -160,56 +149,53 @@ public class AuthServiceImpl implements AuthService {
         return new TokenVO(newAccess, newRefresh, jwtUtil.getAccessTokenExpire(), jwtUtil.getRefreshTokenExpire());
     }
 
-    //注册
     @Override
+    @Transactional
     public RegisterVO register(RegisterDTO dto) {
+        logger.debug("register called with dto={}", dto);
         User user = new User();
-        String Username = dto.getUsername();
-        String Password = dto.getPassword();
+        String Username = dto == null ? null : dto.getUsername();
+        String Password = dto == null ? null : dto.getPassword();
         String passwordREGEX = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[\\p{Punct}])[A-Za-z\\d\\p{Punct}]{8,}$";
         Pattern passwordPATTERN = Pattern.compile(passwordREGEX);
         String CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
         Random random = new SecureRandom();
         RegisterVO registerVO = new RegisterVO();
         UserSetting userSetting = new UserSetting();
-        // 基本校验
-        if(Username.isEmpty() ){
+        if (!StringUtils.hasText(Username)){
             throw new BusinessException("用户名不能为空");
         }
-        if(Username.length() < 6 || Username.length() > 20){
+        if (Username.length() < 6 || Username.length() > 20){
             throw new BusinessException("用户名长度应在6到20个字符之间");
         }
-        if(Password.isEmpty()){
+        if (!StringUtils.hasText(Password)){
             throw new BusinessException("密码不能为空");
         }
-        if(Password.length() < 8){
-            throw new BusinessException("密码长度不能少于8个字符");
+        if (Password.length() < 8){
+            throw new BusinessException("密码长度不能少于8个字");
         }
         if(!passwordPATTERN.matcher(Password).matches()){
             throw new BusinessException("密码必须包含至少一个大写字母、一个小写字母、一个数字和一个特殊字符");
         }
-        // 唯一性校验
         User existingUser = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, Username));
         if (existingUser != null) {
             throw new BusinessException("用户名已存在");
         }
-        // 生成密钥
         StringBuilder sb = new StringBuilder(16);
         for (int i = 0; i < 16; i++) {
             sb.append(CHARS.charAt(random.nextInt(CHARS.length())));
         }
         String randomKey = sb.toString();
-        //User
         user.setUsername(Username);
         user.setPassword(passwordEncoder.encode(Password));
         user.setNickname(Username);
-        user.setAvatar("");//暂时为空
-        user.setAvatarStatus(0);//0-未修改 1-待审核 2-已修改 3-审核未通过
-        user.setNicknameStatus(0);//0-未修改 1-待审核 2-已修改 3-审核未通过
+        user.setAvatar("");
+        user.setAvatarStatus(0);
+        user.setNicknameStatus(0);
         user.setRandomKey(passwordEncoder.encode(randomKey));
-        user.setQuestion(dto.getQuestion());
-        user.setAnswer(passwordEncoder.encode(dto.getAnswer()));
-        user.setStatus(1);//默认启用状态
+        user.setQuestion(dto == null ? null : dto.getQuestion());
+        user.setAnswer(passwordEncoder.encode(dto == null ? "" : dto.getAnswer()));
+        user.setStatus(1);
         user.setLoginCount(0);
         user.setLastLoginIp("");
         user.setLastLoginTime(null);
@@ -217,23 +203,26 @@ public class AuthServiceImpl implements AuthService {
         user.setUpdateAt(LocalDateTime.now());
         user.setDeleteAt(null);
         user.setDeleted(0);
+        user.setDeleteReason(null);
+        user.setDeleteStatus(0);
+        user.setDeleteTime(null);
         userMapper.insert(user);
+        logger.debug("user inserted with id={}", user.getId());
         registerVO.setUserId(user.getId());
-        registerVO.setUserName(Username);
+        registerVO.setUsername(Username);
         registerVO.setRandomKey(randomKey);
-        //UserSetting
         userSetting.setUser_id(user.getId());
         userSetting.setTheme("light");
         userSetting.setLanguage("zh-CN");
-        userSetting.setReceive_comment_notifications(1);//是否接收评论通知，默认接收
+        userSetting.setReceive_comment_notifications(1);
         userSetting.setAvatar_change_reason("");
         userSetting.setNickname_change_reason("");
-        userSetting.setUpdate_at(LocalDateTime.now());
+        userSetting.setUpdateAt(LocalDateTime.now());
         userSettingMapper.insert(userSetting);
+        logger.debug("userSetting inserted for userId={}", user.getId());
         return registerVO;
     }
 
-    //退出登录
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void logout(String accessToken, String refreshToken) {
@@ -264,6 +253,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional
     public void resetPasswordByQuestion(ResetPasswordByQuestionDTO dto) {
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
         if (user == null) {
@@ -274,17 +264,16 @@ public class AuthServiceImpl implements AuthService {
         }
         String passwordREGEX = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[\\p{Punct}])[A-Za-z\\d\\p{Punct}]{8,}$";
         if(!Pattern.compile(passwordREGEX).matcher(dto.getNewPassword()).matches()){
-            throw new BusinessException(401,"新密码必须包含至少一个大写字母、一个小写字母、一个数字和一个特殊字符，且长度不少于8个字符");
+            throw new BusinessException(401,"新密码必须包含至少一个大写字母、一个小写字母、一个数字和一个特殊字符，且长度不少于8个字");
         }
-
         user.setPassword(passwordEncoder.encode(dto.getNewPassword()));
         user.setUpdateAt(LocalDateTime.now());
         userMapper.updateById(user);
-
         redisService.delete("auth:refresh:" + user.getId().toString());
     }
 
     @Override
+    @Transactional
     public void resetPasswordByKey(ResetPasswordByKeyDTO dto){
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, dto.getUsername()));
         if (user == null) {
@@ -297,11 +286,22 @@ public class AuthServiceImpl implements AuthService {
         if(!Pattern.compile(passwordREGEX).matcher(dto.getNewPassword()).matches()){
             throw new BusinessException(401,"新密码必须包含至少一个大写字母、一个小写字母、一个数字和一个特殊字符，且长度不少于8个字符");
         }
-
         user.setPassword(passwordEncoder.encode(dto.getNewPassword()));
         user.setUpdateAt(LocalDateTime.now());
         userMapper.updateById(user);
-
         redisService.delete("auth:refresh:" + user.getId().toString());
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SecurityQuestionVO getSecurityQuestion(String username) {
+        User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getUsername, username));
+        if(user == null) {
+            throw new BusinessException(401,"用户不存在");
+        }
+        SecurityQuestionVO vo = new SecurityQuestionVO();
+        vo.setQuestion(user.getQuestion());
+        return vo;
+    }
 }
+

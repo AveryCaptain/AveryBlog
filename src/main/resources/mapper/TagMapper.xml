@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="net.avery.averyblog.mapper.TagMapper">
+    <select id="getTagsByArticleId" resultType="net.avery.averyblog.entity.Tag">
+        SELECT id,name
+        FROM avery_tag
+        JOIN article_tags ON id = tag_id
+        WHERE article_id = #{articleId}
+    </select>
+    <select id="selectTagsByArticleId" resultType="net.avery.averyblog.vo.TagsVO">
+        SELECT t.id, t.name
+        FROM avery_tag t
+        JOIN avery_article_tag at ON t.id = at.tag_id
+        WHERE at.article_id = #{articleId}
+    </select>
+</mapper>

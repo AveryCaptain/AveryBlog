@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<!-- ArticlesMapper映射文件 -->
+<!-- 用于定义文章相关的数据库操作 -->
+<mapper namespace="net.avery.averyblog.mapper.ArticlesMapper">
+    
+    <!-- 根据文章ID获取文章标签 -->
+    <!-- @param articleId 文章ID -->
+    <!-- @return 文章标签列表 -->
+    <select id="getArticleTagsByArticleId" resultType="net.avery.averyblog.entity.ArticleTag">
+        SELECT at.id, at.article_id, at.tag_id, t.name AS tag_name
+        FROM avery_article_tag at
+        JOIN tags t ON at.tag_id = t.id
+        WHERE at.article_id = #{articleId}
+    </select>
+    
+    <!-- 根据关键词搜索文章并排序 -->
+    <!-- @param map 包含keyword和sortDirection的参数映射 -->
+    <!-- @return 文章列表 -->
+    <select id="searchByKeywordWithSort" resultType="net.avery.averyblog.entity.Articles" parameterType="map">
+        SELECT
+        *,
+        MATCH(title, content) AGAINST(#{keyword} IN BOOLEAN MODE) AS relevance
+        FROM avery_article
+        WHERE MATCH(title, content) AGAINST(#{keyword} IN BOOLEAN MODE)
+        AND deleted = 0
+        AND status = 1
+        ORDER BY
+        relevance
+        <if test="sortDirection == 'asc'">ASC</if>
+        <if test="sortDirection == 'desc'">DESC</if>,
+        id
+        <if test="sortDirection == 'asc'">ASC</if>
+        <if test="sortDirection == 'desc'">DESC</if>
+    </select>
+    
+    <!-- 获取推荐文章 -->
+    <!-- @param limit 限制数量 -->
+    <!-- @return 推荐文章列表 -->
+    <select id="getArticlesByRecommend" resultType="net.avery.averyblog.entity.Articles">
+        SELECT a.*
+        FROM avery_article a
+        JOIN avery_user u ON a.author_id = u.id
+        WHERE
+            a.status = 1
+            AND a.deleted = 0
+            AND a.articles_status = 2
+        ORDER BY a.view_count+a.like_count*2+a.comment_count*3+a.collect_count*3 DESC
+        LIMIT #{limit}
+    </select>
+</mapper>
