@@ -45,8 +45,8 @@ public class User {
     @TableField("delete_reason")
     private String deleteReason;
     @TableField("delete_status")
-    private Integer deleteStatus;//0-未删�?1-删除�?2-已删�?
+    private Integer deleteStatus;
     @TableField("delete_time")
-    private LocalDateTime deleteTime;//用户发起注销账号的时�?
+    private LocalDateTime deleteTime;
 }
 

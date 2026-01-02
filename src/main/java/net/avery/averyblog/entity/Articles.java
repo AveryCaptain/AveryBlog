@@ -46,6 +46,6 @@ public class Articles {
     @TableField("articles_status")
     private Integer articlesStatus;
     @TableField(exist = false)
-    private Integer relevance;//表中不存在，用来统计相关�?
+    private Integer relevance;
 }
 

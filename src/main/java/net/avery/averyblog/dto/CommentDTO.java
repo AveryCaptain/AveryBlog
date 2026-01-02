@@ -6,7 +6,7 @@ import lombok.Data;
 public class CommentDTO {
     private Integer parentId;
     @NotBlank(message = "评论内容不能为空")
-    @Size(min = 3, max = 500, message = "评论字数需�?�?00个字之间")
+    @Size(min = 3, max = 500, message = "评论字数需要在3到500个字之间")
     private String content;
     private Boolean anonymous;
 }

@@ -18,7 +18,7 @@ public class ReviewLog {
     @TableField("admin_id")
     private Integer adminId;
     @TableField("status")
-    private Integer status;//0-待审�?1-已通过 2-未通过
+    private Integer status;
     @TableField("remark")
     private String remark;
     @TableField(value = "created_at", fill = FieldFill.INSERT)

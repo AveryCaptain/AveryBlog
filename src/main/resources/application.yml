@@ -1,6 +1,6 @@
 server:
   port: 8080
-  address: 127.0.0.1
+  address: 0.0.0.0
 
 spring:
   mvc:
@@ -11,7 +11,7 @@ spring:
       add-mappings: false
 
   redis:
-    host: 122.51.89.31
+    host: redis
     port: 6379
     lettuce:
       pool:
@@ -23,7 +23,7 @@ spring:
 
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://122.51.89.31:3307/AveryBlog
+    url: jdbc:mysql://mysql:3307/AveryBlog
     username: root
     password: YuanBao
     hikari:
@@ -46,7 +46,7 @@ mybatis-plus:
       logic-not-delete-value: 0
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
 
 jwt:
   secret-key: ThisIsASecureJWTSecretKeyForAveryBlog2024
@@ -62,7 +62,7 @@ captcha:
   font-size: 20         # 验证码字体大小
 
 minio:
-  url: http://122.51.89.31:9000
+  url: http://minio_server:9000
   accessKey: Avery
   secretKey: Avery1215
   bucketName: avery-blog
